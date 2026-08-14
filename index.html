@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<title>Ludo</title>
+
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="icon" type="image/png" href="icons/icon-32.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Ludo" />
+<meta name="theme-color" content="#0B0D10" />
+
+<style>
+  @font-face { font-family: 'system-fallback'; src: local(-apple-system); }
+  :root {
+    --ink: #0B0D10;
+    --panel: #12151A;
+    --border: #20252C;
+    --text: #E7EAEE;
+    --muted: #7C848F;
+    --accent: #5EEAD4;
+    --warn: #F0B429;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--ink); }
+  body {
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+    min-height: 100vh;
+  }
+  .sg { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 700; }
+  .jb { font-family: 'SF Mono', 'Courier New', monospace; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 36px 24px 80px; }
+  .row { transition: background 0.15s ease; }
+  .row:hover { background: rgba(255,255,255,0.02); }
+  .card { transition: border-color 0.15s ease; }
+  .card:hover { border-color: #2E353F; }
+  input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font-family: inherit; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  .toast {
+    position: fixed; top: 16px; right: 16px; z-index: 50; background: var(--panel); color: var(--text);
+    padding: 9px 14px; border-radius: 6px; font-size: 12px; border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 32px; }
+  .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 32px; }
+  @media (max-width: 560px) { .cols { grid-template-columns: 1fr; } }
+  .col-box { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .goal-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .cb { width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; border: 1.5px solid #3A4048; background: transparent; padding: 0; }
+  .cb.done { border-color: var(--accent); background: var(--accent); }
+  .icon-btn { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px; display: flex; }
+  .ghost-btn { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--muted); cursor: pointer; padding: 10px 12px; font-size: 12px; width: 100%; }
+  .reward-card { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 8px; }
+  .unlock-btn { border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .unlock-btn.on { background: var(--accent); color: #0B0D10; border: 1px solid var(--accent); }
+  .unlock-btn.off { background: transparent; color: var(--muted); border: 1px solid var(--border); cursor: not-allowed; }
+  .dashed-btn { display: flex; align-items: center; gap: 6px; background: none; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; padding: 10px 14px; font-size: 12px; }
+  .form-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .form-input { background: var(--ink); border: 1px solid var(--border); border-radius: 5px; color: var(--text); padding: 6px 8px; font-size: 12px; }
+  .primary-btn { background: var(--accent); color: #0B0D10; border: none; border-radius: 5px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .cancel-btn { background: none; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+"use strict";
+
+const STORAGE_KEY = "ludo-state";
+const INK = "#0B0D10";
+
+const DEFAULT_STATE = {
+  goals: [
+    { id: "g1", title: "Boire 2L d'eau", xp: 10, freq: "daily" },
+    { id: "g2", title: "30 min de sport", xp: 20, freq: "daily" },
+    { id: "g3", title: "Lire 10 pages", xp: 10, freq: "daily" },
+    { id: "g4", title: "Ranger la maison", xp: 25, freq: "weekly" },
+    { id: "g5", title: "Appeler un proche", xp: 15, freq: "weekly" },
+  ],
+  rewards: [
+    { id: "r1", title: "Une glace", cost: 25 },
+    { id: "r2", title: "Un épisode de série", cost: 15 },
+    { id: "r3", title: "Sortie au resto", cost: 100 },
+  ],
+  completions: { daily: {}, weekly: {} },
+  totalEarned: 0,
+  totalSpent: 0,
+  purchaseLog: [],
+};
+
+function pad(n) { return String(n).padStart(2, "0"); }
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function weekKey() {
+  const d = new Date();
+  const target = new Date(d.valueOf());
+  const dayNr = (d.getDay() + 6) % 7;
+  target.setDate(target.getDate() - dayNr + 3);
+  const firstThursday = new Date(target.getFullYear(), 0, 4);
+  const diff = target - firstThursday;
+  const week = 1 + Math.round(diff / (7 * 24 * 3600 * 1000));
+  return `${target.getFullYear()}-W${pad(week)}`;
+}
+function uid() { return Math.random().toString(36).slice(2, 9); }
+function esc(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+let state = loadState();
+let ui = { addingGoal: null, goalTitle: "", goalXp: 10, addingReward: false, rewardTitle: "", rewardCost: 25, toast: null };
+let toastTimer = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : structuredClone(DEFAULT_STATE);
+  } catch { return structuredClone(DEFAULT_STATE); }
+}
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+}
+function showToast(msg) {
+  ui.toast = msg;
+  render();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { ui.toast = null; render(); }, 2000);
+}
+
+// --- icons ---
+const ICONS = {
+  check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0B0D10" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+  plus: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  x: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  flame: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0011 17a2.5 2.5 0 002.5-2.5c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7.5 7.5 0 11-15 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg>`,
+  target: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`,
+  zap: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+};
+
+function goalRowHtml(g, done) {
+  return `
+    <div class="row goal-row">
+      <button class="cb ${done ? "done" : ""}" data-action="toggle-goal" data-id="${g.id}" aria-pressed="${done}">
+        ${done ? ICONS.check : ""}
+      </button>
+      <span style="flex:1;font-size:13px;color:${done ? "var(--muted)" : "var(--text)"};text-decoration:${done ? "line-through" : "none"}">${esc(g.title)}</span>
+      <span class="jb" style="font-size:11px;color:var(--accent);opacity:.85">+${g.xp}</span>
+      <button class="icon-btn" data-action="remove-goal" data-id="${g.id}" aria-label="Supprimer">${ICONS.x}</button>
+    </div>`;
+}
+
+function goalColumnHtml(label, goals, doneList, freq) {
+  const rows = goals.map((g) => goalRowHtml(g, doneList.includes(g.id))).join("");
+  const adding = ui.addingGoal === freq;
+  const footer = adding
+    ? `<div class="form-row" style="padding:10px">
+         <input class="form-input" style="flex:1;min-width:90px" id="goalTitleInput" placeholder="Titre" value="${esc(ui.goalTitle)}" />
+         <input class="form-input" style="width:54px" id="goalXpInput" type="number" min="1" placeholder="XP" value="${ui.goalXp}" />
+         <button class="primary-btn" data-action="submit-goal">OK</button>
+         <button class="cancel-btn" data-action="cancel-goal">×</button>
+       </div>`
+    : `<button class="ghost-btn" data-action="open-goal" data-freq="${freq}">${ICONS.plus} Ajouter</button>`;
+  return `
+    <div>
+      <div class="jb" style="font-size:11px;color:var(--muted);letter-spacing:1.5px;margin-bottom:10px">${label.toUpperCase()}</div>
+      <div class="col-box">${rows}${footer}</div>
+    </div>`;
+}
+
+function rewardCardHtml(r, available) {
+  const can = available >= r.cost;
+  return `
+    <div class="reward-card">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:14px">${esc(r.title)}</span>
+        <span class="jb" style="font-size:11px;color:var(--warn);background:rgba(240,180,41,0.1);padding:2px 7px;border-radius:4px">${r.cost} XP</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="unlock-btn ${can ? "on" : "off"}" data-action="buy-reward" data-id="${r.id}" ${can ? "" : "disabled"}>Débloquer</button>
+        <button class="icon-btn" data-action="remove-reward" data-id="${r.id}" aria-label="Supprimer">${ICONS.x}</button>
+      </div>
+    </div>`;
+}
+
+function render() {
+  const tKey = todayStr();
+  const wKey = weekKey();
+  const dailyDone = state.completions.daily[tKey] || [];
+  const weeklyDone = state.completions.weekly[wKey] || [];
+  const available = Math.max(0, state.totalEarned - state.totalSpent);
+  const level = Math.floor(state.totalEarned / 100) + 1;
+  const progress = state.totalEarned % 100;
+
+  const dailyGoals = state.goals.filter((g) => g.freq === "daily");
+  const weeklyGoals = state.goals.filter((g) => g.freq === "weekly");
+  const dailyPct = dailyGoals.length ? Math.round((dailyDone.length / dailyGoals.length) * 100) : 0;
+  const weeklyPct = weeklyGoals.length ? Math.round((weeklyDone.length / weeklyGoals.length) * 100) : 0;
+
+  const ringR = 26;
+  const circumference = 2 * Math.PI * ringR;
+  const offset = circumference - (progress / 100) * circumference;
+
+  const rewardsHtml = state.rewards.map((r) => rewardCardHtml(r, available)).join("");
+  const rewardFormHtml = ui.addingReward
+    ? `<div class="form-row" style="background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px">
+         <input class="form-input" style="flex:1;min-width:120px" id="rewardTitleInput" placeholder="Nom" value="${esc(ui.rewardTitle)}" />
+         <input class="form-input" style="width:70px" id="rewardCostInput" type="number" min="1" placeholder="Coût" value="${ui.rewardCost}" />
+         <button class="primary-btn" data-action="submit-reward">Ajouter</button>
+         <button class="cancel-btn" data-action="cancel-reward">×</button>
+       </div>`
+    : `<button class="dashed-btn" data-action="open-reward">${ICONS.plus} Ajouter une récompense</button>`;
+
+  const historyHtml = state.purchaseLog.length
+    ? `<div style="margin-top:28px;border-top:1px solid var(--border);padding-top:14px">
+         <div class="jb" style="font-size:11px;color:var(--muted);letter-spacing:1.5px;margin-bottom:8px">HISTORIQUE</div>
+         ${state.purchaseLog.slice(0, 5).map((p) => `
+           <div class="jb" style="font-size:12px;color:var(--muted);display:flex;justify-content:space-between;padding:3px 0">
+             <span>${esc(p.title)}</span><span>-${p.cost} XP</span>
+           </div>`).join("")}
+       </div>`
+    : "";
+
+  document.getElementById("root").innerHTML = `
+    ${ui.toast ? `<div class="toast jb">${esc(ui.toast)}</div>` : ""}
+    <div class="wrap">
+      <div class="top">
+        <div class="brand">
+          <img src="icons/icon-192.png" alt="Ludo" style="width:34px;height:34px;border-radius:8px" />
+          <div>
+            <div class="jb" style="font-size:11px;color:var(--muted);letter-spacing:1.5px;margin-bottom:2px">TABLEAU DE BORD</div>
+            <h1 class="sg" style="font-size:22px;margin:0">Ludo</h1>
+          </div>
+        </div>
+        <div style="position:relative;width:64px;height:64px">
+          <svg width="64" height="64" viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="${ringR}" fill="none" stroke="var(--border)" stroke-width="5" />
+            <circle cx="32" cy="32" r="${ringR}" fill="none" stroke="var(--accent)" stroke-width="5"
+              stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"
+              stroke-linecap="round" transform="rotate(-90 32 32)" />
+          </svg>
+          <div class="sg" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px">${level}</div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card card">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${ICONS.zap}<span class="jb" style="font-size:10px;color:var(--muted);letter-spacing:.8px">XP DISPONIBLE</span></div>
+          <div class="sg" style="font-size:22px">${available}</div>
+        </div>
+        <div class="stat-card card">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${ICONS.target}<span class="jb" style="font-size:10px;color:var(--muted);letter-spacing:.8px">QUÊTES DU JOUR</span></div>
+          <div class="sg" style="font-size:22px">${dailyDone.length}/${dailyGoals.length} <span style="font-size:12px;color:var(--muted);font-weight:500">(${dailyPct}%)</span></div>
+        </div>
+        <div class="stat-card card">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${ICONS.flame}<span class="jb" style="font-size:10px;color:var(--muted);letter-spacing:.8px">QUÊTES DE LA SEMAINE</span></div>
+          <div class="sg" style="font-size:22px">${weeklyDone.length}/${weeklyGoals.length} <span style="font-size:12px;color:var(--muted);font-weight:500">(${weeklyPct}%)</span></div>
+        </div>
+      </div>
+
+      <div class="cols">
+        ${goalColumnHtml("Aujourd'hui", dailyGoals, dailyDone, "daily")}
+        ${goalColumnHtml("Cette semaine", weeklyGoals, weeklyDone, "weekly")}
+      </div>
+
+      <div>
+        <div class="jb" style="font-size:11px;color:var(--muted);letter-spacing:1.5px;margin-bottom:10px">RÉCOMPENSES</div>
+        ${rewardsHtml}
+        ${rewardFormHtml}
+      </div>
+
+      ${historyHtml}
+    </div>
+  `;
+
+  wireEvents();
+}
+
+function wireEvents() {
+  const root = document.getElementById("root");
+
+  root.querySelectorAll('[data-action="toggle-goal"]').forEach((el) =>
+    el.addEventListener("click", () => toggleGoal(el.dataset.id)));
+  root.querySelectorAll('[data-action="remove-goal"]').forEach((el) =>
+    el.addEventListener("click", () => { state.goals = state.goals.filter((g) => g.id !== el.dataset.id); saveState(); render(); }));
+  root.querySelectorAll('[data-action="open-goal"]').forEach((el) =>
+    el.addEventListener("click", () => { ui.addingGoal = el.dataset.freq; ui.goalTitle = ""; ui.goalXp = 10; render(); document.getElementById("goalTitleInput")?.focus(); }));
+  root.querySelectorAll('[data-action="cancel-goal"]').forEach((el) =>
+    el.addEventListener("click", () => { ui.addingGoal = null; render(); }));
+  root.querySelectorAll('[data-action="submit-goal"]').forEach((el) =>
+    el.addEventListener("click", submitGoal));
+
+  root.querySelectorAll('[data-action="remove-reward"]').forEach((el) =>
+    el.addEventListener("click", () => { state.rewards = state.rewards.filter((r) => r.id !== el.dataset.id); saveState(); render(); }));
+  root.querySelectorAll('[data-action="buy-reward"]').forEach((el) =>
+    el.addEventListener("click", () => buyReward(el.dataset.id)));
+  root.querySelectorAll('[data-action="open-reward"]').forEach((el) =>
+    el.addEventListener("click", () => { ui.addingReward = true; ui.rewardTitle = ""; ui.rewardCost = 25; render(); document.getElementById("rewardTitleInput")?.focus(); }));
+  root.querySelectorAll('[data-action="cancel-reward"]').forEach((el) =>
+    el.addEventListener("click", () => { ui.addingReward = false; render(); }));
+  root.querySelectorAll('[data-action="submit-reward"]').forEach((el) =>
+    el.addEventListener("click", submitReward));
+
+  const gTitle = document.getElementById("goalTitleInput");
+  if (gTitle) gTitle.addEventListener("input", (e) => { ui.goalTitle = e.target.value; });
+  const gXp = document.getElementById("goalXpInput");
+  if (gXp) gXp.addEventListener("input", (e) => { ui.goalXp = e.target.value; });
+  const rTitle = document.getElementById("rewardTitleInput");
+  if (rTitle) rTitle.addEventListener("input", (e) => { ui.rewardTitle = e.target.value; });
+  const rCost = document.getElementById("rewardCostInput");
+  if (rCost) rCost.addEventListener("input", (e) => { ui.rewardCost = e.target.value; });
+}
+
+function toggleGoal(goalId) {
+  const goal = state.goals.find((g) => g.id === goalId);
+  if (!goal) return;
+  const isDaily = goal.freq === "daily";
+  const bucket = isDaily ? "daily" : "weekly";
+  const key = isDaily ? todayStr() : weekKey();
+  const doneList = state.completions[bucket][key] || [];
+  const isDone = doneList.includes(goalId);
+  state.completions[bucket][key] = isDone ? doneList.filter((id) => id !== goalId) : [...doneList, goalId];
+  state.totalEarned = Math.max(0, state.totalEarned + (isDone ? -goal.xp : goal.xp));
+  saveState();
+  render();
+  if (!isDone) showToast(`+${goal.xp} XP`);
+}
+
+function submitGoal() {
+  if (!ui.goalTitle.trim()) return;
+  state.goals.push({ id: uid(), title: ui.goalTitle.trim(), xp: Number(ui.goalXp) || 10, freq: ui.addingGoal });
+  ui.addingGoal = null; ui.goalTitle = ""; ui.goalXp = 10;
+  saveState();
+  render();
+}
+
+function submitReward() {
+  if (!ui.rewardTitle.trim()) return;
+  state.rewards.push({ id: uid(), title: ui.rewardTitle.trim(), cost: Number(ui.rewardCost) || 10 });
+  ui.addingReward = false; ui.rewardTitle = ""; ui.rewardCost = 25;
+  saveState();
+  render();
+}
+
+function buyReward(rewardId) {
+  const reward = state.rewards.find((r) => r.id === rewardId);
+  if (!reward) return;
+  const available = Math.max(0, state.totalEarned - state.totalSpent);
+  if (available < reward.cost) { showToast("XP insuffisant"); return; }
+  state.totalSpent += reward.cost;
+  state.purchaseLog = [{ id: uid(), title: reward.title, cost: reward.cost, date: new Date().toISOString() }, ...state.purchaseLog].slice(0, 20);
+  saveState();
+  render();
+  showToast(`${reward.title} débloqué`);
+}
+
+render();
+</script>
+</body>
+</html>
